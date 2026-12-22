@@ -1,0 +1,106 @@
+
+name: Build EDK II Hello World
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git build-essential gcc g++ clang \
+            nasm uuid-dev acpica-tools \
+            python3 python3-pip python3-venv \
+            make iasl
+
+      - name: Download EDK II
+        run: |
+          git clone --recurse-submodules \
+            https://github.com/tianocore/edk2.git
+          cd edk2
+          git submodule update --init --recursive
+
+      - name: Create Hello World application
+        run: |
+          mkdir -p edk2/HelloPkg/Application/Hello
+
+          cat > edk2/HelloPkg/Application/Hello/hello.c <<'EOF'
+          #include <Uefi.h>
+          #include <Library/UefiLib.h>
+          #include <Library/UefiApplicationEntryPoint.h>
+
+          EFI_STATUS
+          EFIAPI
+          UefiMain(
+              IN EFI_HANDLE ImageHandle,
+              IN EFI_SYSTEM_TABLE *SystemTable
+          )
+          {
+              Print(L"Hello World!\n");
+
+              return EFI_SUCCESS;
+          }
+          EOF
+
+          cat > edk2/HelloPkg/Application/Hello/Hello.inf <<'EOF'
+          [Defines]
+            INF_VERSION                    = 0x0001001B
+            BASE_NAME                      = Hello
+            FILE_GUID                      = 12345678-1234-1234-1234-123456789ABC
+            MODULE_TYPE                    = UEFI_APPLICATION
+            VERSION_STRING                 = 1.0
+            ENTRY_POINT                    = UefiMain
+
+          [Sources]
+            hello.c
+
+          [Packages]
+            MdePkg/MdePkg.dec
+
+          [LibraryClasses]
+            UefiApplicationEntryPoint
+            UefiLib
+          EOF
+
+      - name: Build EDK II BaseTools
+        run: |
+          cd edk2
+          make -C BaseTools
+
+      - name: Build Hello.efi
+        shell: bash
+        run: |
+          cd edk2
+          source edksetup.sh
+          build \
+            -p MdeModulePkg/MdeModulePkg.dsc \
+            -m HelloPkg/Application/Hello/Hello.inf \
+            -a X64 \
+            -t GCC5 \
+            -b DEBUG
+
+      - name: Collect EFI application
+        run: |
+          mkdir -p output
+          find edk2/Build -type f -name Hello.efi \
+            -exec cp {} output/Hello.efi \;
+
+          test -f output/Hello.efi
+
+          cp edk2/HelloPkg/Application/Hello/hello.c output/
+          cp edk2/HelloPkg/Application/Hello/Hello.inf output/
+
+          ls -lh output/
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: EDK-II-Hello-World-X64
+          path: output/
