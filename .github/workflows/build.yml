@@ -83,7 +83,7 @@ jobs:
             -p MdeModulePkg/MdeModulePkg.dsc \
             -m HelloPkg/Application/Hello/Hello.inf \
             -a X64 \
-            -t GCC5 \
+            -t GCC \
             -b DEBUG
 
       - name: Collect EFI application
